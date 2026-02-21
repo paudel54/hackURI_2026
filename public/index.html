@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blueprint → VR | Demolition Estimator</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d0d1a;
+      color: #fff;
+      overflow: hidden;
+      height: 100dvh;
+    }
+
+    /* ── Canvas ── */
+    #canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    /* ── Upload Screen ── */
+    #upload-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      gap: 20px;
+      padding: 24px;
+    }
+
+    #upload-screen h1 {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    #upload-screen .subtitle {
+      color: #9ca3af;
+      font-size: 1rem;
+      text-align: center;
+      max-width: 440px;
+      line-height: 1.5;
+    }
+
+    #drop-zone {
+      position: relative;
+      border: 2px dashed #374151;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 460px;
+      padding: 48px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #drop-zone:hover,
+    #drop-zone.drag-over {
+      border-color: #7c7fff;
+      background: rgba(124, 127, 255, 0.05);
+    }
+
+    #drop-zone input[type=file] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    #drop-zone .dz-icon {
+      font-size: 2.8rem;
+      margin-bottom: 12px;
+    }
+
+    #drop-zone .dz-text {
+      color: #d1d5db;
+      font-size: 0.95rem;
+    }
+
+    #drop-zone .dz-text em {
+      color: #7c7fff;
+      font-style: normal;
+    }
+
+    #drop-zone .dz-hint {
+      color: #6b7280;
+      font-size: 0.78rem;
+      margin-top: 8px;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 460px;
+      color: #4b5563;
+      font-size: 0.82rem;
+    }
+
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #1f2937;
+    }
+
+    #demo-btn {
+      background: transparent;
+      border: 1px solid #374151;
+      color: #9ca3af;
+      padding: 11px 28px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    #demo-btn:hover {
+      border-color: #7c7fff;
+      color: #fff;
+    }
+
+    #status {
+      font-size: 0.88rem;
+      color: #9ca3af;
+      min-height: 1.4em;
+      text-align: center;
+    }
+
+    #status.error {
+      color: #f87171;
+    }
+
+    /* ── Loading overlay ── */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: rgba(13, 13, 26, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      z-index: 60;
+      backdrop-filter: blur(4px);
+    }
+
+    #loading.active {
+      display: flex;
+    }
+
+    #loading p {
+      color: #9ca3af;
+      font-size: 0.9rem;
+    }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 3px solid #1f2937;
+      border-top-color: #7c7fff;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ── HUD (3D mode) ── */
+    #hud {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    #hud.active {
+      display: block;
+    }
+
+    #back-btn {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      pointer-events: all;
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s;
+    }
+
+    #back-btn:hover {
+      background: rgba(0, 0, 0, 0.8);
+    }
+
+    /* ── Demolish Mode Button ── */
+    #demolish-btn {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: all;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      color: #e2e8f0;
+      padding: 9px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(12px);
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    #demolish-btn .icon {
+      font-size: 1rem;
+    }
+
+    #demolish-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: rgba(239, 68, 68, 0.6);
+      color: #fca5a5;
+    }
+
+    #demolish-btn.active {
+      background: rgba(239, 68, 68, 0.35);
+      border-color: #ef4444;
+      color: #fecaca;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.4);
+      animation: pulse-red 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-red {
+
+      0%,
+      100% {
+        box-shadow: 0 0 18px rgba(239, 68, 68, 0.4);
+      }
+
+      50% {
+        box-shadow: 0 0 28px rgba(239, 68, 68, 0.7);
+      }
+    }
+
+    #instructions {
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #d1d5db;
+      padding: 7px 18px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    /* ── Crosshair ── */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: all 0.15s;
+    }
+
+    /* Normal crosshair */
+    #crosshair .ch-h,
+    #crosshair .ch-v {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.75);
+      border-radius: 1px;
+      transition: all 0.15s;
+    }
+
+    #crosshair .ch-h {
+      width: 14px;
+      height: 2px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    #crosshair .ch-v {
+      width: 2px;
+      height: 14px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    #crosshair .ch-ring {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border: 2px solid rgba(255, 255, 255, 0);
+      border-radius: 50%;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      transition: all 0.15s;
+    }
+
+    /* Demolish mode crosshair */
+    #crosshair.demolish .ch-h,
+    #crosshair.demolish .ch-v {
+      background: #ef4444;
+    }
+
+    #crosshair.demolish .ch-ring {
+      border-color: #ef4444;
+      width: 28px;
+      height: 28px;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Wall hover state */
+    #crosshair.demolish.hovering .ch-ring {
+      border-color: #ff6b6b;
+      width: 32px;
+      height: 32px;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.8);
+      animation: ring-pulse 0.6s ease-in-out infinite alternate;
+    }
+
+    @keyframes ring-pulse {
+      from {
+        transform: translate(-50%, -50%) scale(1);
+      }
+
+      to {
+        transform: translate(-50%, -50%) scale(1.15);
+      }
+    }
+
+    /* ── Legend ── */
+    #legend {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.75rem;
+      color: #d1d5db;
+      backdrop-filter: blur(8px);
+      max-width: 190px;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    #legend h4 {
+      font-size: 0.7rem;
+      color: #9ca3af;
+      margin-bottom: 7px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+
+    .legend-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* ── Demolition Dashboard ── */
+    #demolish-controls {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      display: flex;
+      gap: 10px;
+      pointer-events: all;
+    }
+
+    .hud-btn {
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #demolish-btn {
+      border-color: rgba(248, 113, 113, 0.4);
+    }
+
+    #demolish-btn.active {
+      background: #f87171;
+      border-color: #fca5a5;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    #demolish-btn.active:hover {
+      background: #ef4444;
+    }
+
+    #cost-dashboard {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      width: 320px;
+      background: rgba(13, 13, 26, 0.75);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 16px;
+      pointer-events: all;
+      font-size: 0.85rem;
+      display: none;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    #cost-dashboard.active {
+      display: block;
+    }
+
+    #cost-dashboard h3 {
+      font-size: 0.75rem;
+      color: #9ca3af;
+      margin-bottom: 12px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .cost-list {
+      max-height: 200px;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+
+    .cost-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .cost-item:last-child {
+      border-bottom: none;
+    }
+
+    .cost-item .name {
+      color: #d1d5db;
+    }
+
+    .cost-item .val {
+      color: #fff;
+      font-weight: 500;
+    }
+
+    .cost-item .sub {
+      font-size: 0.7rem;
+      color: #6b7280;
+      display: block;
+    }
+
+    .total-row {
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-top: 12px;
+      margin-top: 8px;
+    }
+
+    .total-row .line {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .total-row .main-total {
+      font-size: 1.1rem;
+      color: #a78bfa;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+
+    .bearing-warn {
+      font-size: 0.7rem;
+      color: #facc15;
+      background: rgba(250, 204, 21, 0.1);
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* ── Cost Dashboard (Glassmorphism) ── */
+    #cost-dashboard {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      width: 300px;
+      max-height: calc(100vh - 200px);
+      background: rgba(8, 8, 20, 0.72);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 18px;
+      overflow: hidden;
+      display: none;
+      flex-direction: column;
+      pointer-events: all;
+      box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    #cost-dashboard.visible {
+      display: flex;
+    }
+
+    .dash-header {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .dash-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #f87171, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .dash-rates {
+      font-size: 0.65rem;
+      color: #6b7280;
+      margin-top: 1px;
+    }
+
+    #undo-btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #94a3b8;
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.18s;
+      display: none;
+    }
+
+    #undo-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+    }
+
+    .dash-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 0;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+    }
+
+    .dash-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .dash-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .dash-body::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+    }
+
+    .dash-empty {
+      padding: 20px 16px;
+      text-align: center;
+      color: #4b5563;
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    .dash-empty .empty-icon {
+      font-size: 1.6rem;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .wall-entry {
+      padding: 9px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 2px 8px;
+      animation: slide-in 0.25s ease-out;
+    }
+
+    @keyframes slide-in {
+      from {
+        opacity: 0;
+        transform: translateX(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .wall-entry:last-child {
+      border-bottom: none;
+    }
+
+    .wall-name {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      grid-column: 1;
+    }
+
+    .wall-meta {
+      font-size: 0.68rem;
+      color: #6b7280;
+      grid-column: 1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 1px;
+    }
+
+    .wall-cost {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #fb923c;
+      grid-column: 2;
+      grid-row: 1 / 3;
+      align-self: center;
+      text-align: right;
+    }
+
+    .lb-badge {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .dash-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 12px 14px;
+      flex-shrink: 0;
+    }
+
+    .cost-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: #9ca3af;
+      padding: 3px 0;
+    }
+
+    .cost-row.permit {
+      color: #6b7280;
+      font-size: 0.72rem;
+    }
+
+    .cost-row.grand-total {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .cost-row.grand-total .label {
+      color: #e2e8f0;
+    }
+
+    .cost-row.grand-total .value {
+      background: linear-gradient(90deg, #f87171, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-size: 1.05rem;
+    }
+
+    /* ── Demolish flash overlay ── */
+    #demolish-flash {
+      position: fixed;
+      inset: 0;
+      background: rgba(239, 68, 68, 0);
+      pointer-events: none;
+      z-index: 50;
+      transition: background 0.05s;
+    }
+
+    #demolish-flash.flash {
+      animation: flash-out 0.35s ease-out forwards;
+    }
+
+    @keyframes flash-out {
+      0% {
+        background: rgba(239, 68, 68, 0.25);
+      }
+
+      100% {
+        background: rgba(239, 68, 68, 0);
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Upload screen -->
+  <div id="upload-screen">
+    <h1>Blueprint &rarr; VR</h1>
+    <p class="subtitle">Upload a floor plan image. Claude will parse it and render your apartment in immersive 3D — with
+      real-time demolition cost estimation.</p>
+
+    <div id="drop-zone">
+      <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" />
+      <div class="dz-icon">&#128208;</div>
+      <div class="dz-text">Drop floor plan here or <em>browse</em></div>
+      <div class="dz-hint">PNG &middot; JPG &middot; WEBP</div>
+    </div>
+
+    <div class="divider">or</div>
+    <button id="demo-btn">&#127968; Try demo apartment</button>
+    <div id="status"></div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-msg">Analyzing blueprint&hellip;</p>
+  </div>
+
+  <!-- HUD (shown in 3D mode) -->
+  <div id="hud">
+    <button id="back-btn">&larr; Back</button>
+
+    <button id="demolish-btn">
+      <span class="icon">&#128165;</span>
+      <span class="label">Demolish Mode</span>
+    </button>
+
+    <div id="crosshair">
+      <div class="ch-ring"></div>
+      <div class="ch-h"></div>
+      <div class="ch-v"></div>
+    </div>
+
+    <div id="instructions">
+      Click to look around &nbsp;&middot;&nbsp; WASD / Arrows to move &nbsp;&middot;&nbsp; ESC to unlock
+    </div>
+
+    <div id="legend"></div>
+
+    <!-- Cost Dashboard -->
+    <div id="cost-dashboard">
+      <div class="dash-header">
+        <div>
+          <div class="dash-title">&#128200; Demolition Estimator</div>
+          <div class="dash-rates">US RSMeans rates &middot; 2026 market</div>
+        </div>
+        <button id="undo-btn">&#8617; Undo</button>
+      </div>
+      <div class="dash-body" id="wall-list">
+        <div class="dash-empty">
+          <span class="empty-icon">&#127959;</span>
+          Activate <strong>Demolish Mode</strong> then click any wall to estimate removal cost
+        </div>
+      </div>
+      <div class="dash-footer">
+        <div class="cost-row">
+          <span>Labor ($45/m&sup2;) + Disposal ($12/m&sup2;) + Patching ($18/m&sup2;)</span>
+        </div>
+        <div class="cost-row" style="margin-top:6px;">
+          <span>Wall subtotal</span>
+          <span id="subtotal-val" style="color:#e2e8f0;font-weight:600;">$0</span>
+        </div>
+        <div class="cost-row permit" id="permit-row" style="display:none;">
+          <span>Permit fee (flat)</span>
+          <span>$250</span>
+        </div>
+        <div class="cost-row grand-total">
+          <span class="label">Estimated Total</span>
+          <span class="value" id="total-val">$0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screen flash on demolish -->
+  <div id="demolish-flash"></div>
+
+  <!-- Three.js canvas -->
+  <canvas id="canvas"></canvas>
+
+  <!-- ─────────────────────────────────────────────────────── -->
+  <script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"
+  }
+}
+</script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    // ─────────────────────────────────────────────────────────
+    // Demo layout
+    // ─────────────────────────────────────────────────────────
+    const DEMO = {
+      totalWidth: 12,
+      totalDepth: 10,
+      rooms: [
+        { name: 'Living Room', x: 0, z: 0, width: 6, depth: 5.5, doors: ['east', 'south'] },
+        { name: 'Kitchen', x: 6, z: 0, width: 6, depth: 3.5, doors: ['west', 'south'] },
+        { name: 'Dining Area', x: 6, z: 3.5, width: 6, depth: 2, doors: ['west', 'north'] },
+        { name: 'Hallway', x: 0, z: 5.5, width: 12, depth: 1, doors: ['north', 'south'] },
+        { name: 'Master Bedroom', x: 0, z: 6.5, width: 5, depth: 3.5, doors: ['north', 'east'] },
+        { name: 'Bathroom', x: 5, z: 6.5, width: 3, depth: 2, doors: ['west', 'north'] },
+        { name: 'Bedroom 2', x: 8, z: 6.5, width: 4, depth: 3.5, doors: ['west', 'north'] },
+        { name: 'WC', x: 5, z: 8.5, width: 3, depth: 1.5, doors: ['north'] },
+      ],
+    };
+
+    // ─────────────────────────────────────────────────────────
+    // Industry cost rates (US RSMeans / HomeAdvisor 2026)
+    // ─────────────────────────────────────────────────────────
+    const RATES = {
+      laborPerM2: 45,
+      disposalPerM2: 12,
+      patchingPerM2: 18,
+      permitFlat: 250,
+      lbMultiplier: 2.2,  // structural / load-bearing wall multiplier
+    };
+
+    // ─────────────────────────────────────────────────────────
+    // Scene constants
+    // ─────────────────────────────────────────────────────────
+    const WALL_H = 2.7;
+    const WALL_T = 0.15;
+    const DOOR_W = 0.9;
+    const DOOR_H = 2.1;
+    const FLOOR_T = 0.08;
+    const EYE_H = 1.65;
+
+    const ROOM_COLORS = [
+      0xf5deb3, 0xadd8e6, 0xb0d8b0, 0xf0e68c,
+      0xffc0cb, 0xd8bfd8, 0xffa07a, 0x98d8d8,
+      0xe6e6fa, 0xffe4b5,
+    ];
+
+    // ─────────────────────────────────────────────────────────
+    // Three.js state
+    // ─────────────────────────────────────────────────────────
+    let renderer, scene, camera, controls, vrBtn;
+    let moveF = false, moveB = false, moveL = false, moveR = false;
+    const velocity = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    const clock = new THREE.Clock();
+    const raycaster = new THREE.Raycaster();
+
+    // ─────────────────────────────────────────────────────────
+    // Demolition state
+    // ─────────────────────────────────────────────────────────
+    let demolishMode = false;
+    let wallRecords = [];   // all wall groups with cost metadata
+    let demolishedStack = [];   // undo stack
+    let debrisItems = [];   // live physics debris
+    let hoveredRecord = null; // currently highlighted wall
+    let cameraShakeTime = 0;
+    let wallIdCounter = 0;
+    let currentLayout = null;
+
+    // ─────────────────────────────────────────────────────────
+    // DOM refs
+    // ─────────────────────────────────────────────────────────
+    const uploadScreen = document.getElementById('upload-screen');
+    const loadingEl = document.getElementById('loading');
+    const loadingMsg = document.getElementById('loading-msg');
+    const hud = document.getElementById('hud');
+    const canvas = document.getElementById('canvas');
+    const statusEl = document.getElementById('status');
+    const legendEl = document.getElementById('legend');
+    const instrEl = document.getElementById('instructions');
+    const fileInput = document.getElementById('file-input');
+    const dropZone = document.getElementById('drop-zone');
+    const demoBtn = document.getElementById('demo-btn');
+    const backBtn = document.getElementById('back-btn');
+    const demolishBtn = document.getElementById('demolish-btn');
+    const crosshair = document.getElementById('crosshair');
+    const costDash = document.getElementById('cost-dashboard');
+    const wallListEl = document.getElementById('wall-list');
+    const subtotalEl = document.getElementById('subtotal-val');
+    const totalEl = document.getElementById('total-val');
+    const permitRowEl = document.getElementById('permit-row');
+    const undoBtn = document.getElementById('undo-btn');
+    const flashEl = document.getElementById('demolish-flash');
+
+    // ─────────────────────────────────────────────────────────
+    // UI helpers
+    // ─────────────────────────────────────────────────────────
+    function setStatus(msg, isErr = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isErr ? 'error' : '';
+    }
+
+    function setLoading(on, msg) {
+      if (msg) loadingMsg.textContent = msg;
+      loadingEl.classList.toggle('active', on);
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Event listeners
+    // ─────────────────────────────────────────────────────────
+    fileInput.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (f) handleFile(f);
+    });
+
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const f = e.dataTransfer.files[0];
+      if (f) handleFile(f);
+    });
+
+    demoBtn.addEventListener('click', () => buildAndEnter(DEMO));
+    backBtn.addEventListener('click', exitTo);
+
+    demolishBtn.addEventListener('click', () => {
+      demolishMode = !demolishMode;
+      demolishBtn.classList.toggle('active', demolishMode);
+      crosshair.classList.toggle('demolish', demolishMode);
+      if (demolishMode) {
+        costDash.classList.add('visible');
+        instrEl.style.opacity = controls?.isLocked ? '0' : '1';
+      } else {
+        clearHover();
+        if (demolishedStack.length === 0) costDash.classList.remove('visible');
+      }
+      updateDashboard();
+    });
+
+    undoBtn.addEventListener('click', undoLastDemolish);
+
+    // ─────────────────────────────────────────────────────────
+    // File → API → Scene
+    // ─────────────────────────────────────────────────────────
+    async function handleFile(file) {
+      if (!file.type.startsWith('image/')) {
+        setStatus('Please upload an image file (PNG, JPG, WEBP).', true);
+        return;
+      }
+      setStatus('');
+      setLoading(true, 'Resizing image…');
+
+      try {
+        const { base64, mediaType } = await resizeAndEncode(file);
+        setLoading(true, 'Analyzing blueprint with Claude…');
+
+        const res = await fetch('/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageData: base64, mediaType }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+
+        setLoading(false);
+        buildAndEnter(data.layout);
+      } catch (err) {
+        setLoading(false);
+        setStatus('Error: ' + err.message, true);
+      }
+    }
+
+    function resizeAndEncode(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const MAX = 1024;
+          let { width, height } = img;
+          if (width > MAX || height > MAX) {
+            const s = MAX / Math.max(width, height);
+            width = Math.round(width * s);
+            height = Math.round(height * s);
+          }
+          const c = document.createElement('canvas');
+          c.width = width; c.height = height;
+          c.getContext('2d').drawImage(img, 0, 0, width, height);
+          URL.revokeObjectURL(url);
+          const base64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+          resolve({ base64, mediaType: 'image/jpeg' });
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Enter / exit 3-D
+    // ─────────────────────────────────────────────────────────
+    function buildAndEnter(layout) {
+      currentLayout = layout;
+      enter3D();
+      initRenderer();
+      buildScene(layout);
+
+      camera.position.set(layout.totalWidth / 2, EYE_H, layout.totalDepth / 2);
+      camera.lookAt(layout.totalWidth / 2, EYE_H, 0);
+
+      buildLegend(layout);
+    }
+
+    function enter3D() {
+      uploadScreen.style.display = 'none';
+      canvas.style.display = 'block';
+      hud.classList.add('active');
+    }
+
+    function exitTo() {
+      if (controls?.isLocked) controls.unlock();
+
+      // Clean up demolish state
+      demolishMode = false;
+      wallRecords = [];
+      demolishedStack = [];
+      debrisItems = [];
+      hoveredRecord = null;
+      cameraShakeTime = 0;
+      wallIdCounter = 0;
+      costDash.classList.remove('visible');
+      demolishBtn.classList.remove('active');
+      crosshair.classList.remove('demolish', 'hovering');
+      undoBtn.style.display = 'none';
+      updateDashboard();
+
+      if (renderer) {
+        renderer.setAnimationLoop(null);
+        renderer.dispose();
+        renderer = null;
+      }
+      if (vrBtn) { vrBtn.remove(); vrBtn = null; }
+
+      if (scene) {
+        scene.traverse(obj => {
+          if (obj.geometry) obj.geometry.dispose();
+          const mats = obj.material
+            ? (Array.isArray(obj.material) ? obj.material : [obj.material])
+            : [];
+          mats.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+        });
+        scene = null;
+      }
+
+      controls = null;
+      moveF = moveB = moveL = moveR = false;
+      fileInput.value = '';
+
+      canvas.style.display = 'none';
+      hud.classList.remove('active');
+      uploadScreen.style.display = '';
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Renderer initialisation
+    // ─────────────────────────────────────────────────────────
+    function initRenderer() {
+      const W = window.innerWidth, H = window.innerHeight;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.FogExp2(0x87ceeb, 0.018);
+
+      camera = new THREE.PerspectiveCamera(75, W / H, 0.05, 200);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(W, H);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.xr.enabled = true;
+
+      vrBtn = VRButton.createButton(renderer);
+      vrBtn.style.zIndex = '30';
+      document.body.appendChild(vrBtn);
+
+      controls = new PointerLockControls(camera, renderer.domElement);
+
+      // Click: lock pointer OR demolish wall
+      canvas.addEventListener('click', () => {
+        if (!controls.isLocked && !renderer.xr.isPresenting) {
+          controls.lock();
+          return;
+        }
+        if (controls.isLocked && demolishMode) {
+          tryDemolish();
+        }
+      });
+
+      controls.addEventListener('lock', () => { instrEl.style.opacity = '0'; });
+      controls.addEventListener('unlock', () => { instrEl.style.opacity = '1'; });
+
+      const setKey = (down) => (e) => {
+        switch (e.code) {
+          case 'KeyW': case 'ArrowUp': moveF = down; break;
+          case 'KeyS': case 'ArrowDown': moveB = down; break;
+          case 'KeyA': case 'ArrowLeft': moveL = down; break;
+          case 'KeyD': case 'ArrowRight': moveR = down; break;
+        }
+      };
+      window.addEventListener('keydown', setKey(true));
+      window.addEventListener('keyup', setKey(false));
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      renderer.setAnimationLoop(() => {
+        const dt = Math.min(clock.getDelta(), 0.05); // cap dt
+        renderer.xr.isPresenting ? handleVR(dt) : handleDesktop(dt);
+        updateDebris(dt);
+        updateDemolishHover();
+        renderer.render(scene, camera);
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Movement
+    // ─────────────────────────────────────────────────────────
+    function handleDesktop(dt) {
+      if (!controls?.isLocked) return;
+
+      // Camera shake
+      if (cameraShakeTime > 0) {
+        cameraShakeTime -= dt;
+        camera.position.x += (Math.random() - 0.5) * 0.025;
+        camera.position.z += (Math.random() - 0.5) * 0.025;
+      }
+
+      velocity.x -= velocity.x * 10 * dt;
+      velocity.z -= velocity.z * 10 * dt;
+
+      direction.z = Number(moveF) - Number(moveB);
+      direction.x = Number(moveR) - Number(moveL);
+      direction.normalize();
+
+      const spd = 18;
+      if (moveF || moveB) velocity.z -= direction.z * spd * dt;
+      if (moveL || moveR) velocity.x -= direction.x * spd * dt;
+
+      controls.moveRight(-velocity.x * dt);
+      controls.moveForward(-velocity.z * dt);
+      camera.position.y = EYE_H;
+    }
+
+    function handleVR(dt) {
+      const session = renderer.xr.getSession();
+      if (!session) return;
+      for (const src of session.inputSources) {
+        if (!src.gamepad) continue;
+        const ax = src.gamepad.axes;
+        const x = ax[2] ?? 0;
+        const y = ax[3] ?? 0;
+        if (Math.abs(x) < 0.15 && Math.abs(y) < 0.15) continue;
+        const fwd = new THREE.Vector3();
+        camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+        const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+        const xrCam = renderer.xr.getCamera();
+        xrCam.position.addScaledVector(fwd, -y * 3 * dt);
+        xrCam.position.addScaledVector(right, x * 3 * dt);
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Cost calculation (US RSMeans / HomeAdvisor 2026)
+    // ─────────────────────────────────────────────────────────
+    function calcWallCost(areaSqM, isLoadBearing) {
+      const basePerM2 = RATES.laborPerM2 + RATES.disposalPerM2 + RATES.patchingPerM2; // $75/m²
+      const rawCost = basePerM2 * areaSqM;
+      return isLoadBearing ? rawCost * RATES.lbMultiplier : rawCost;
+    }
+
+    function isWallLoadBearing(side, room, layout) {
+      const eps = 0.31; // tolerance for floating point
+      switch (side) {
+        case 'north': return room.z < eps;
+        case 'south': return (room.z + room.depth) > (layout.totalDepth - eps);
+        case 'west': return room.x < eps;
+        case 'east': return (room.x + room.width) > (layout.totalWidth - eps);
+      }
+      return false;
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Scene builder
+    // ─────────────────────────────────────────────────────────
+    function buildScene(layout) {
+      wallRecords = [];
+      wallIdCounter = 0;
+
+      // Lights
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+      const sun = new THREE.DirectionalLight(0xfffbe8, 1.1);
+      sun.position.set(15, 30, 10);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.left = sun.shadow.camera.bottom = -40;
+      sun.shadow.camera.right = sun.shadow.camera.top = 40;
+      sun.shadow.camera.far = 100;
+      scene.add(sun);
+
+      scene.add(new THREE.HemisphereLight(0x87ceeb, 0x4a7a3a, 0.35));
+
+      // Exterior ground
+      const gnd = new THREE.Mesh(
+        new THREE.PlaneGeometry(300, 300),
+        new THREE.MeshLambertMaterial({ color: 0x4a8a4a })
+      );
+      gnd.rotation.x = -Math.PI / 2;
+      gnd.position.y = -FLOOR_T;
+      gnd.receiveShadow = true;
+      scene.add(gnd);
+
+      // Rooms
+      layout.rooms.forEach((room, i) => {
+        const { x, z, width, depth, doors = [], name } = room;
+        const color = ROOM_COLORS[i % ROOM_COLORS.length];
+
+        // Coloured floor slab
+        addBox(
+          x + width / 2, -FLOOR_T / 2, z + depth / 2,
+          width, FLOOR_T, depth,
+          new THREE.MeshLambertMaterial({ color }),
+          true
+        );
+
+        // Build four walls, each with its own material + cost record
+        const wallDefs = [
+          {
+            side: 'north', hasDoor: doors.includes('north'),
+            build: (mat) => buildHWall(mat, x, x + width, z, doors.includes('north')),
+            length: width
+          },
+          {
+            side: 'south', hasDoor: doors.includes('south'),
+            build: (mat) => buildHWall(mat, x, x + width, z + depth, doors.includes('south')),
+            length: width
+          },
+          {
+            side: 'west', hasDoor: doors.includes('west'),
+            build: (mat) => buildVWall(mat, x, z, z + depth, doors.includes('west')),
+            length: depth
+          },
+          {
+            side: 'east', hasDoor: doors.includes('east'),
+            build: (mat) => buildVWall(mat, x + width, z, z + depth, doors.includes('east')),
+            length: depth
+          },
+        ];
+
+        wallDefs.forEach(def => {
+          const lb = isWallLoadBearing(def.side, room, layout);
+          const mat = new THREE.MeshLambertMaterial({ color: 0xf2ece4 });
+          const meshes = def.build(mat);
+          const area = def.length * WALL_H;
+          const cost = calcWallCost(area, lb);
+
+          const record = {
+            id: wallIdCounter++,
+            roomName: name,
+            side: def.side,
+            meshes,
+            mat,
+            area,
+            isLoadBearing: lb,
+            cost,
+            demolished: false,
+          };
+
+          // Tag every mesh so raycaster can find the record
+          meshes.forEach(m => { m.userData.wallRecord = record; });
+          wallRecords.push(record);
+        });
+
+        // Floor label
+        addLabel(name, x + width / 2, 0.005, z + depth / 2, Math.min(width, depth));
+
+        // Warm point light per room
+        const pl = new THREE.PointLight(0xffe8c0, 0.4, 8, 2);
+        pl.position.set(x + width / 2, 2.3, z + depth / 2);
+        scene.add(pl);
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Geometry helpers
+    // ─────────────────────────────────────────────────────────
+    function addBox(x, y, z, w, h, d, mat, shadow = true) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (shadow) { m.castShadow = true; m.receiveShadow = true; }
+      scene.add(m);
+      return m;
+    }
+
+    function buildHWall(mat, x1, x2, z, hasDoor) {
+      const meshes = [];
+      const len = x2 - x1;
+      const cx = (x1 + x2) / 2;
+      if (!hasDoor || len < DOOR_W + 0.5) {
+        meshes.push(addBox(cx, WALL_H / 2, z, len, WALL_H, WALL_T, mat));
+      } else {
+        const side = (len - DOOR_W) / 2;
+        meshes.push(addBox(x1 + side / 2, WALL_H / 2, z, side, WALL_H, WALL_T, mat));
+        meshes.push(addBox(x2 - side / 2, WALL_H / 2, z, side, WALL_H, WALL_T, mat));
+        meshes.push(addBox(cx, DOOR_H + (WALL_H - DOOR_H) / 2, z, DOOR_W, WALL_H - DOOR_H, WALL_T, mat));
+      }
+      return meshes;
+    }
+
+    function buildVWall(mat, x, z1, z2, hasDoor) {
+      const meshes = [];
+      const len = z2 - z1;
+      const cz = (z1 + z2) / 2;
+      if (!hasDoor || len < DOOR_W + 0.5) {
+        meshes.push(addBox(x, WALL_H / 2, cz, WALL_T, WALL_H, len, mat));
+      } else {
+        const side = (len - DOOR_W) / 2;
+        meshes.push(addBox(x, WALL_H / 2, z1 + side / 2, WALL_T, WALL_H, side, mat));
+        meshes.push(addBox(x, WALL_H / 2, z2 - side / 2, WALL_T, WALL_H, side, mat));
+        meshes.push(addBox(x, DOOR_H + (WALL_H - DOOR_H) / 2, cz, WALL_T, WALL_H - DOOR_H, DOOR_W, mat));
+      }
+      return meshes;
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Canvas-texture room label
+    // ─────────────────────────────────────────────────────────
+    function addLabel(text, x, y, z, roomSize) {
+      const CW = 512, CH = 160;
+      const c = document.createElement('canvas');
+      c.width = CW; c.height = CH;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = 'rgba(0,0,0,0.50)';
+      roundRect(ctx, 10, 10, CW - 20, CH - 20, 22);
+      ctx.fill();
+
+      const fs = Math.max(28, Math.min(52, Math.round(CH * 0.46)));
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `600 ${fs}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, CW / 2, CH / 2, CW - 40);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+      const aspect = CW / CH;
+      const h = Math.min(roomSize * 0.28, 0.75);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mesh.renderOrder = 1;
+      scene.add(mesh);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arcTo(x + w, y, x + w, y + r, r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+      ctx.lineTo(x + r, y + h);
+      ctx.arcTo(x, y + h, x, y + h - r, r);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x, y, x + r, y, r);
+      ctx.closePath();
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Legend sidebar
+    // ─────────────────────────────────────────────────────────
+    function buildLegend(layout) {
+      legendEl.innerHTML = '<h4>Rooms</h4>';
+      layout.rooms.forEach((room, i) => {
+        const hex = '#' + ROOM_COLORS[i % ROOM_COLORS.length].toString(16).padStart(6, '0');
+        const row = document.createElement('div');
+        row.className = 'legend-item';
+        row.innerHTML = `<div class="legend-swatch" style="background:${hex}"></div>${room.name}`;
+        legendEl.appendChild(row);
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Demolish mode – hover highlight
+    // ─────────────────────────────────────────────────────────
+    function updateDemolishHover() {
+      if (!demolishMode || !controls?.isLocked) {
+        if (hoveredRecord) clearHover();
+        crosshair.classList.remove('hovering');
+        return;
+      }
+
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hittable = wallRecords
+        .filter(r => !r.demolished)
+        .flatMap(r => r.meshes);
+
+      const hits = raycaster.intersectObjects(hittable, false);
+      const newRecord = hits.length ? hits[0].object.userData.wallRecord : null;
+
+      if (newRecord !== hoveredRecord) {
+        clearHover();
+        hoveredRecord = newRecord;
+        if (newRecord) {
+          const emissiveColor = newRecord.isLoadBearing ? 0xff2200 : 0xffaa00;
+          newRecord.meshes.forEach(m => {
+            m.material.emissive.setHex(emissiveColor);
+            m.material.emissiveIntensity = 0.45;
+          });
+        }
+      }
+
+      crosshair.classList.toggle('hovering', !!hoveredRecord);
+    }
+
+    function clearHover() {
+      if (hoveredRecord) {
+        hoveredRecord.meshes.forEach(m => {
+          m.material.emissive.setHex(0x000000);
+          m.material.emissiveIntensity = 0;
+        });
+        hoveredRecord = null;
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Demolish – raycast + execute
+    // ─────────────────────────────────────────────────────────
+    function tryDemolish() {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hittable = wallRecords
+        .filter(r => !r.demolished)
+        .flatMap(r => r.meshes);
+
+      const hits = raycaster.intersectObjects(hittable, false);
+      if (!hits.length) return;
+
+      const record = hits[0].object.userData.wallRecord;
+      if (!record || record.demolished) return;
+
+      demolishWall(record, hits[0].point);
+    }
+
+    function demolishWall(record, impactPoint) {
+      // Clear hover state first
+      clearHover();
+
+      record.demolished = true;
+
+      // Brief red flash on the wall, then remove
+      record.meshes.forEach(m => {
+        m.material.emissive.setHex(0xff1100);
+        m.material.emissiveIntensity = 1.0;
+      });
+
+      setTimeout(() => {
+        if (!scene) return;
+        record.meshes.forEach(m => scene.remove(m));
+
+        // Spawn physics debris
+        spawnDebris(record, impactPoint);
+
+        // Screen flash + camera shake
+        flashEl.classList.remove('flash');
+        void flashEl.offsetWidth; // reflow to restart animation
+        flashEl.classList.add('flash');
+        cameraShakeTime = 0.28;
+
+        // Update demolish stack + UI
+        demolishedStack.push(record);
+        costDash.classList.add('visible');
+        updateDashboard();
+      }, 80);
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Undo
+    // ─────────────────────────────────────────────────────────
+    function undoLastDemolish() {
+      if (!demolishedStack.length || !scene) return;
+
+      const record = demolishedStack.pop();
+      record.demolished = false;
+
+      // Restore meshes
+      record.meshes.forEach(m => {
+        m.material.emissive.setHex(0x000000);
+        m.material.emissiveIntensity = 0;
+        scene.add(m);
+      });
+
+      if (demolishedStack.length === 0 && !demolishMode) {
+        costDash.classList.remove('visible');
+      }
+
+      updateDashboard();
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Crumble animation – debris physics
+    // ─────────────────────────────────────────────────────────
+    function spawnDebris(record, center) {
+      const chunkCount = Math.min(18 + Math.floor(record.area * 1.5), 30);
+
+      for (let i = 0; i < chunkCount; i++) {
+        const s = 0.08 + Math.random() * 0.22;
+        const geo = new THREE.BoxGeometry(s, s * (0.6 + Math.random()), s);
+        const mat = new THREE.MeshLambertMaterial({
+          color: Math.random() > 0.3 ? 0xd4c5b0 : 0xb8a898,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+
+        // Spawn within wall bounding box
+        mesh.position.set(
+          center.x + (Math.random() - 0.5) * 2.0,
+          center.y + (Math.random() - 0.1) * 1.5,
+          center.z + (Math.random() - 0.5) * 2.0
+        );
+        mesh.rotation.set(
+          Math.random() * Math.PI,
+          Math.random() * Math.PI,
+          Math.random() * Math.PI
+        );
+        mesh.castShadow = true;
+        scene.add(mesh);
+
+        debrisItems.push({
+          mesh,
+          velocity: new THREE.Vector3(
+            (Math.random() - 0.5) * 5,
+            2.5 + Math.random() * 4,
+            (Math.random() - 0.5) * 5
+          ),
+          rotVel: new THREE.Vector3(
+            (Math.random() - 0.5) * 6,
+            (Math.random() - 0.5) * 6,
+            (Math.random() - 0.5) * 6
+          ),
+          life: 1.4 + Math.random() * 1.0,
+          maxLife: 0,
+          isDust: false,
+        });
+        debrisItems[debrisItems.length - 1].maxLife = debrisItems[debrisItems.length - 1].life;
+      }
+
+      // Dust particle cloud
+      spawnDustParticles(center, chunkCount * 3);
+    }
+
+    function spawnDustParticles(center, count) {
+      const positions = new Float32Array(count * 3);
+      const velocities = [];
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const r = Math.random() * 1.8;
+        positions[i * 3] = center.x + Math.cos(angle) * r;
+        positions[i * 3 + 1] = center.y + Math.random() * 2;
+        positions[i * 3 + 2] = center.z + Math.sin(angle) * r;
+        velocities.push(new THREE.Vector3(
+          (Math.random() - 0.5) * 0.8,
+          0.4 + Math.random() * 0.8,
+          (Math.random() - 0.5) * 0.8
+        ));
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: 0xd4c5b0,
+        size: 0.1,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+      });
+      const dust = new THREE.Points(geo, mat);
+      scene.add(dust);
+
+      const maxLife = 2.2;
+      debrisItems.push({
+        mesh: dust,
+        mat,
+        geo,
+        velocity: new THREE.Vector3(0, 0.25, 0),
+        rotVel: new THREE.Vector3(0, 0, 0),
+        life: maxLife,
+        maxLife,
+        isDust: true,
+        particleVelocities: velocities,
+        count,
+      });
+    }
+
+    function updateDebris(dt) {
+      for (let i = debrisItems.length - 1; i >= 0; i--) {
+        const item = debrisItems[i];
+        item.life -= dt;
+
+        if (item.isDust) {
+          // Move particle cloud + fade
+          item.mesh.position.addScaledVector(item.velocity, dt);
+          item.mat.opacity = Math.max(0, (item.life / item.maxLife) * 0.75);
+
+          // Animate individual particles
+          const posAttr = item.geo.attributes.position;
+          for (let p = 0; p < item.count; p++) {
+            const v = item.particleVelocities[p];
+            posAttr.setXYZ(p,
+              posAttr.getX(p) + v.x * dt,
+              posAttr.getY(p) + v.y * dt,
+              posAttr.getZ(p) + v.z * dt
+            );
+            v.y -= 0.5 * dt; // slight gravity on dust
+          }
+          posAttr.needsUpdate = true;
+        } else {
+          // Physics chunk
+          item.velocity.y -= 9.8 * dt;
+          item.mesh.position.addScaledVector(item.velocity, dt);
+          item.mesh.rotation.x += item.rotVel.x * dt;
+          item.mesh.rotation.y += item.rotVel.y * dt;
+          item.mesh.rotation.z += item.rotVel.z * dt;
+
+          // Bounce on floor
+          if (item.mesh.position.y < 0.04) {
+            item.mesh.position.y = 0.04;
+            item.velocity.y *= -0.3;
+            item.velocity.x *= 0.7;
+            item.velocity.z *= 0.7;
+            item.rotVel.multiplyScalar(0.6);
+          }
+        }
+
+        if (item.life <= 0) {
+          scene.remove(item.mesh);
+          if (item.isDust) {
+            item.geo.dispose();
+          } else {
+            item.mesh.geometry.dispose();
+          }
+          item.mesh.material.dispose();
+          debrisItems.splice(i, 1);
+        }
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────
+    // Cost dashboard – real-time update
+    // ─────────────────────────────────────────────────────────
+    function updateDashboard() {
+      const demolished = demolishedStack;
+
+      if (demolished.length === 0) {
+        wallListEl.innerHTML = `
+      <div class="dash-empty">
+        <span class="empty-icon">&#127959;</span>
+        Activate <strong>Demolish Mode</strong> then click any wall to estimate removal cost
+      </div>`;
+        subtotalEl.textContent = '$0';
+        totalEl.textContent = '$0';
+        permitRowEl.style.display = 'none';
+        undoBtn.style.display = 'none';
+        return;
+      }
+
+      const subtotal = demolished.reduce((s, r) => s + r.cost, 0);
+      const total = subtotal + RATES.permitFlat;
+
+      // Per-wall breakdown
+      wallListEl.innerHTML = demolished.map(r => {
+        const sideLbl = r.side.charAt(0).toUpperCase() + r.side.slice(1);
+        const typeStr = r.isLoadBearing
+          ? `<span class="lb-badge">&#9888; Load-bearing ×${RATES.lbMultiplier}</span>`
+          : 'Partition';
+        return `
+      <div class="wall-entry">
+        <div class="wall-name">${r.roomName}</div>
+        <div class="wall-cost">$${Math.round(r.cost).toLocaleString()}</div>
+        <div class="wall-meta">
+          ${sideLbl} wall &middot; ${r.area.toFixed(1)} m² &middot; ${typeStr}
+        </div>
+      </div>`;
+      }).join('');
+
+      subtotalEl.textContent = '$' + Math.round(subtotal).toLocaleString();
+      totalEl.textContent = '$' + Math.round(total).toLocaleString();
+      permitRowEl.style.display = 'flex';
+      undoBtn.style.display = 'block';
+    }
+  </script>
+</body>
+
+</html>
